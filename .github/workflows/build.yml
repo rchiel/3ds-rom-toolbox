@@ -5,25 +5,123 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: "发布版本号（如 v1.0.0；留空则仅测试构建不发布 Release）"
+        required: false
+        default: ""
+        type: string
+      build_windows:
+        description: "构建 Windows x64 (.zip)"
+        required: false
+        default: true
+        type: boolean
+      build_macos:
+        description: "构建 macOS ARM64 (.zip)"
+        required: false
+        default: true
+        type: boolean
+      build_linux:
+        description: "构建 Linux x64 (.zip)"
+        required: false
+        default: true
+        type: boolean
+      draft_release:
+        description: "存为草稿 Release（取消勾选则直接公开正式发布）"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
 
 jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      release_tag: ${{ steps.plan.outputs.release_tag }}
+      should_release: ${{ steps.plan.outputs.should_release }}
+      draft_release: ${{ steps.plan.outputs.draft_release }}
+    steps:
+      - name: Resolve build matrix and release settings
+        id: plan
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          BUILD_WIN: ${{ inputs.build_windows }}
+          BUILD_MAC: ${{ inputs.build_macos }}
+          BUILD_LINUX: ${{ inputs.build_linux }}
+          DRAFT_RELEASE: ${{ inputs.draft_release }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+
+          event = os.environ["EVENT_NAME"]
+          is_tag = (event == "push")
+
+          def truthy(val: str) -> bool:
+              return val.strip().lower() == "true"
+
+          win = True if is_tag else truthy(os.environ.get("BUILD_WIN", "true"))
+          mac = True if is_tag else truthy(os.environ.get("BUILD_MAC", "true"))
+          lin = True if is_tag else truthy(os.environ.get("BUILD_LINUX", "true"))
+
+          include = []
+          if mac:
+              include.append({
+                  "platform": "macos-15",
+                  "target_dir": "macos-arm64",
+                  "build_cmd": "npx tauri build --bundles app --target aarch64-apple-darwin",
+              })
+          if lin:
+              include.append({
+                  "platform": "ubuntu-22.04",
+                  "target_dir": "linux-x64",
+                  "build_cmd": "npx tauri build --bundles appimage",
+              })
+          if win:
+              include.append({
+                  "platform": "windows-latest",
+                  "target_dir": "windows-x64",
+                  "build_cmd": "npx tauri build --no-bundle",
+              })
+
+          if not include:
+              print("ERROR: 至少需要勾选一个构建平台！", file=sys.stderr)
+              sys.exit(1)
+
+          if is_tag:
+              release_tag = os.environ["REF_NAME"]
+              should_release = "true"
+              draft_release = "true"
+          else:
+              ver = os.environ.get("INPUT_VERSION", "").strip()
+              if ver:
+                  release_tag = ver if ver.startswith("v") else f"v{ver}"
+                  should_release = "true"
+              else:
+                  release_tag = ""
+                  should_release = "false"
+              draft_release = "true" if truthy(os.environ.get("DRAFT_RELEASE", "true")) else "false"
+
+          matrix_json = json.dumps({"include": include}, separators=(",", ":"))
+          print("Selected platforms:", [x["target_dir"] for x in include])
+          print(f"should_release={should_release}, release_tag={release_tag}, draft_release={draft_release}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"matrix={matrix_json}\n")
+              fh.write(f"release_tag={release_tag}\n")
+              fh.write(f"should_release={should_release}\n")
+              fh.write(f"draft_release={draft_release}\n")
+          PY
+
   build:
+    needs: prepare
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: macos-15
-            target_dir: macos-arm64
-            build_cmd: "npx tauri build --bundles app --target aarch64-apple-darwin"
-          - platform: ubuntu-22.04
-            target_dir: linux-x64
-            build_cmd: "npx tauri build --bundles appimage"
-          - platform: windows-latest
-            target_dir: windows-x64
-            build_cmd: "npx tauri build --no-bundle"
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
 
     runs-on: ${{ matrix.platform }}
 
@@ -139,9 +237,26 @@ jobs:
           path: release-zips/*.zip
           compression-level: 0
 
-      - name: Publish GitHub Release (on tag push)
-        if: startsWith(github.ref, 'refs/tags/')
+  release:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built ZIP artifacts
+        uses: actions/download-artifact@v7
+        with:
+          pattern: 3ds-rom-toolbox-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets
+
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
-          files: release-zips/*.zip
+          tag_name: ${{ needs.prepare.outputs.release_tag }}
+          name: ${{ needs.prepare.outputs.release_tag }}
+          draft: ${{ needs.prepare.outputs.draft_release == 'true' }}
+          generate_release_notes: true
+          files: release-assets/*.zip

@@ -124,9 +124,15 @@ npm install
 npm run tauri:build
 ```
 
-### GitHub Actions 构建
+### GitHub Actions 构建与发布
 
-仓库包含 `.github/workflows/build.yml`，可在 GitHub 仓库的 Actions 页面手动运行工作流，或推送 `v*` 标签（如 `v1.0.0`），自动构建 Windows、macOS（ARM64）和 Linux 安装包。
+仓库包含 `.github/workflows/build.yml`，支持在 GitHub Actions 页面手动运行工作流：
+
+- 填写版本号（例如 `v1.0.0`）即可自动创建对应标签与 Release，留空则只测试构建；
+- 可按需自由勾选构建 Windows、macOS（ARM64）、Linux 中的任意组合；
+- 可选择先保存为草稿 Release 审核后再发布，或直接公开正式发布。
+
+也可以通过本地推送 `v*` 标签（如 `git tag v1.0.0 && git push origin v1.0.0`）自动触发全平台构建。
 
 ## 常见问题
 
