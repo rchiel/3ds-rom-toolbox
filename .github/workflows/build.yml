@@ -172,20 +172,35 @@ jobs:
           }
 
           if (-not (Test-Path "$outDir\ctrtool.exe") -or -not (Test-Path "$outDir\makerom.exe")) {
-            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/3DSGuy/Project_CTR/releases" -Headers @{ "User-Agent" = "3ds-rom-toolbox-ci" }
+            $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/3DSGuy/Project_CTR/releases?per_page=50" -Headers @{ "User-Agent" = "3ds-rom-toolbox-ci" }
             foreach ($tool in @("ctrtool", "makerom")) {
               if (-not (Test-Path "$outDir\$tool.exe")) {
-                $asset = $rel | ForEach-Object { $_.assets } | Where-Object { $_.name -match "$tool.*win_x64.*\.zip$" } | Select-Object -First 1
-                if ($asset) {
-                  $zipPath = "$env:TEMP\$tool.zip"
-                  $extDir = "$env:TEMP\$tool-extract"
-                  Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath
-                  Expand-Archive -Path $zipPath -DestinationPath $extDir -Force
-                  $exe = Get-ChildItem -Path $extDir -Filter "$tool.exe" -Recurse | Select-Object -First 1
-                  if ($exe) { Copy-Item $exe.FullName "$outDir\$tool.exe" -Force }
+                $asset = $rel | ForEach-Object { $_.assets } | Where-Object { $_.name -match "^$tool.*win_(x86_64|x64).*\.zip$" } | Select-Object -First 1
+                if (-not $asset) {
+                  throw "未能从 3DSGuy/Project_CTR 找到 $tool 的 Windows x64 发布包！"
                 }
+                Write-Host "Downloading $($asset.name)..."
+                $zipPath = "$env:TEMP\$tool.zip"
+                $extDir = "$env:TEMP\$tool-extract"
+                if (Test-Path $extDir) { Remove-Item $extDir -Recurse -Force }
+                Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zipPath
+                Expand-Archive -Path $zipPath -DestinationPath $extDir -Force
+                $exe = Get-ChildItem -Path $extDir -Filter "$tool.exe" -Recurse | Select-Object -First 1
+                if (-not $exe) {
+                  throw "压缩包 $($asset.name) 中未找到 $tool.exe！"
+                }
+                Copy-Item $exe.FullName "$outDir\$tool.exe" -Force
               }
             }
+          }
+
+          foreach ($req in @("ctrtool.exe", "makerom.exe")) {
+            if (-not (Test-Path "$outDir\$req")) {
+              throw "缺少必备工具：$outDir\$req"
+            }
+          }
+          if (-not (Test-Path "$outDir\ctrdecrypt.exe") -and -not (Test-Path "$outDir\decrypt.exe")) {
+            throw "缺少必备解密工具：ctrdecrypt.exe / decrypt.exe"
           }
 
           Get-ChildItem -Path $outDir | Format-Table Name, Length
