@@ -113,6 +113,11 @@ jobs:
           mkdir -p release-zips
           APP_PATH="$(find src-tauri/target -type d -name '*.app' | head -n 1)"
           echo "Found app bundle: ${APP_PATH}"
+          if [ -d "${APP_PATH}/Contents/Resources/bin" ]; then
+            find "${APP_PATH}/Contents/Resources/bin" -type f -perm -111 -exec codesign --force --sign - {} +
+          fi
+          codesign --force --deep --sign - "${APP_PATH}"
+          codesign --verify --deep --strict --verbose=2 "${APP_PATH}"
           ditto -c -k --sequesterRsrc --keepParent "${APP_PATH}" "release-zips/3ds-rom-toolbox-macos-arm64.zip"
           ls -lh release-zips
 

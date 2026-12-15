@@ -28,7 +28,7 @@
 在 Releases 或 Actions 产物中下载对应平台的 `.zip` 压缩包：
 
 - **Windows**：解压 `3ds-rom-toolbox-windows-x64.zip`，直接双击 `3DS ROM Toolbox.exe` 运行（需保留同目录下的 `bin` 文件夹）。
-- **macOS（Apple Silicon）**：解压 `3ds-rom-toolbox-macos-arm64.zip`，将 `3DS ROM Toolbox.app` 拖入「应用程序」打开。因未经过苹果开发者公证，如首次打开提示“已损坏”或“无法验证开发者”，在终端执行一次：
+- **macOS（Apple Silicon）**：解压 `3ds-rom-toolbox-macos-arm64.zip`，将 `3DS ROM Toolbox.app` 拖入「应用程序」打开。因未经过苹果开发者公证，首次打开如提示“无法验证开发者”，在「系统设置 → 隐私与安全性」底部点击「仍要打开」，或在终端执行一次：
   ```bash
   xattr -cr "/Applications/3DS ROM Toolbox.app"
   ```
