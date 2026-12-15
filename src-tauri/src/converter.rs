@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -622,25 +622,134 @@ fn prepare_temp_tool_env(tools: &ResolvedTools) -> Result<TempToolEnv, String> {
     })
 }
 
-fn find_extracted_ncchs(work_dir: &Path) -> Vec<PathBuf> {
+struct CleanupFilesGuard(Vec<PathBuf>);
+
+impl Drop for CleanupFilesGuard {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            let _ = fs::remove_file(p);
+        }
+    }
+}
+
+fn list_ncch_in_dir(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    for dir in [work_dir.join("bin"), work_dir.to_path_buf()] {
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let p = entry.path();
-                if p.is_file()
-                    && p.extension()
-                        .and_then(|s| s.to_str())
-                        .map(|s| s.eq_ignore_ascii_case("ncch"))
-                        .unwrap_or(false)
-                {
-                    found.push(p);
-                }
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_file()
+                && p.extension()
+                    .and_then(|s| s.to_str())
+                    .map(|s| s.eq_ignore_ascii_case("ncch"))
+                    .unwrap_or(false)
+            {
+                found.push(p);
             }
         }
     }
     found.sort();
     found
+}
+
+fn stage_input_in_workdir(source: &Path, work_dir: &Path) -> PathBuf {
+    let Some(file_name) = source.file_name() else {
+        return source.to_path_buf();
+    };
+    let staged = work_dir.join(file_name);
+
+    #[cfg(unix)]
+    {
+        if std::os::unix::fs::symlink(source, &staged).is_ok() {
+            return staged;
+        }
+    }
+
+    #[cfg(not(unix))]
+    {
+        if fs::hard_link(source, &staged).is_ok() {
+            return staged;
+        }
+    }
+
+    source.to_path_buf()
+}
+
+async fn run_decryptor_collect_ncchs(
+    env: &TempToolEnv,
+    source: &Path,
+) -> Result<(Vec<PathBuf>, CleanupFilesGuard), String> {
+    let input_path = stage_input_in_workdir(source, &env.work_dir);
+    let source_dir = source.parent().map(PathBuf::from);
+
+    let pre_existing: HashSet<PathBuf> = source_dir
+        .as_deref()
+        .map(|d| list_ncch_in_dir(d).into_iter().collect())
+        .unwrap_or_default();
+
+    let dec_args = vec![input_path.display().to_string()];
+    let (rc, dec_out, dec_err) =
+        run_external(&env.decrypt, &dec_args, &env.work_dir, Some(b"\n")).await?;
+
+    let mut source_dir_new = Vec::new();
+    if let Some(ref dir) = source_dir {
+        for p in list_ncch_in_dir(dir) {
+            if !pre_existing.contains(&p) {
+                source_dir_new.push(p);
+            }
+        }
+    }
+    let guard = CleanupFilesGuard(source_dir_new.clone());
+
+    if rc != 0 {
+        return Err(format!(
+            "解密器返回错误（{}）：{}",
+            rc,
+            if dec_err.trim().is_empty() {
+                dec_out.trim()
+            } else {
+                dec_err.trim()
+            }
+        ));
+    }
+
+    let mut ncchs = Vec::new();
+    ncchs.extend(list_ncch_in_dir(&env.work_dir.join("bin")));
+    ncchs.extend(list_ncch_in_dir(&env.work_dir));
+    ncchs.extend(source_dir_new);
+    ncchs.sort();
+    ncchs.dedup();
+
+    if ncchs.is_empty() {
+        return Err("解密器执行完毕，但未生成任何 .ncch 分区文件".to_string());
+    }
+
+    Ok((ncchs, guard))
+}
+
+fn parse_cia_ncch_meta(
+    file_name: &str,
+    cid_map: &HashMap<u32, u32>,
+    fallback_idx: u32,
+) -> (u32, u32) {
+    // ctrdecrypt format: <stem>.<index>.<content_id_hex>.ncch (e.g. game.0.00000005.ncch)
+    let re_pair = Regex::new(r"(?i)\.(\d+)\.([0-9a-f]{8})\.ncch$").unwrap();
+    if let Some(c) = re_pair.captures(file_name) {
+        let idx = c[1].parse::<u32>().unwrap_or(fallback_idx);
+        let cid_from_name = u32::from_str_radix(&c[2], 16).ok();
+        let cid = cid_map.get(&idx).copied().or(cid_from_name).unwrap_or(idx);
+        return (idx, cid);
+    }
+
+    // legacy decrypt.exe format: <stem>.<index>.ncch (e.g. game.0.ncch)
+    let re_single = Regex::new(r"(?i)\.(\d+)\.ncch$").unwrap();
+    if let Some(c) = re_single.captures(file_name) {
+        let idx = c[1].parse::<u32>().unwrap_or(fallback_idx);
+        let cid = cid_map.get(&idx).copied().unwrap_or(idx);
+        return (idx, cid);
+    }
+
+    let cid = cid_map.get(&fallback_idx).copied().unwrap_or(fallback_idx);
+    (fallback_idx, cid)
 }
 
 fn map_ncsd_partition_index(file_name: &str) -> Option<u32> {
@@ -662,6 +771,10 @@ fn map_ncsd_partition_index(file_name: &str) -> Option<u32> {
     } else if lower.ends_with(".updatedata.ncch") {
         Some(7)
     } else {
+        let re_pair = Regex::new(r"\.(\d+)\.[0-9a-f]{8}\.ncch$").unwrap();
+        if let Some(c) = re_pair.captures(&lower) {
+            return c[1].parse::<u32>().ok();
+        }
         let re = Regex::new(r"\.(\d+)\.ncch$").unwrap();
         re.captures(&lower).and_then(|c| c[1].parse::<u32>().ok())
     }
@@ -736,47 +849,24 @@ async fn decrypt_cia_to_path(
         "info",
         format!("正在解密 {} 的 NCCH 分区（不修改源文件）…", parsed.info.kind_label),
     );
-    let dec_args = vec![source.display().to_string()];
-    let (rc, dec_out, dec_err) =
-        run_external(&env.decrypt, &dec_args, &env.work_dir, Some(b"\n")).await?;
-    if rc != 0 {
-        return Err(format!(
-            "解密器返回错误（{}）：{}",
-            rc,
-            if dec_err.trim().is_empty() {
-                dec_out.trim()
-            } else {
-                dec_err.trim()
-            }
-        ));
-    }
-
-    let ncchs = find_extracted_ncchs(&env.work_dir);
-    if ncchs.is_empty() {
-        return Err("解密器执行完毕，但未生成任何 .ncch 分区文件".to_string());
-    }
+    let (ncchs, _cleanup_guard) = run_decryptor_collect_ncchs(&env, source).await?;
 
     let cid_map: HashMap<u32, u32> = parsed
         .contents
         .iter()
         .map(|c| (c.index, c.content_id))
         .collect();
-    let re_idx = Regex::new(r"(?i)\.(\d+)\.ncch$").unwrap();
 
-    let mut indexed: Vec<(u32, PathBuf)> = ncchs
+    let mut indexed: Vec<(u32, u32, PathBuf)> = ncchs
         .into_iter()
         .enumerate()
         .map(|(fallback, p)| {
-            let idx = p
-                .file_name()
-                .and_then(|s| s.to_str())
-                .and_then(|name| re_idx.captures(name))
-                .and_then(|c| c[1].parse::<u32>().ok())
-                .unwrap_or(fallback as u32);
-            (idx, p)
+            let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            let (idx, cid) = parse_cia_ncch_meta(name, &cid_map, fallback as u32);
+            (idx, cid, p)
         })
         .collect();
-    indexed.sort_by_key(|(idx, _)| *idx);
+    indexed.sort_by_key(|(idx, _, _)| *idx);
 
     let mut mk_args = vec!["-f".to_string(), "cia".to_string()];
     if kind == RomKind::Dlc {
@@ -789,8 +879,7 @@ async fn decrypt_cia_to_path(
         "-o".to_string(),
         dest_path.display().to_string(),
     ]);
-    for (idx, ncch_path) in &indexed {
-        let cid = cid_map.get(idx).copied().unwrap_or(*idx);
+    for (idx, cid, ncch_path) in &indexed {
         mk_args.push("-i".to_string());
         mk_args.push(format!("{}:{}:{}", ncch_path.display(), idx, cid));
     }
@@ -836,25 +925,7 @@ async fn decrypt_ncsd_to_cci(
     }
 
     emit_log(app, "info", "正在解密 3DS/CCI 分区（不修改源文件）…");
-    let dec_args = vec![source.display().to_string()];
-    let (rc, dec_out, dec_err) =
-        run_external(&env.decrypt, &dec_args, &env.work_dir, Some(b"\n")).await?;
-    if rc != 0 {
-        return Err(format!(
-            "解密器返回错误（{}）：{}",
-            rc,
-            if dec_err.trim().is_empty() {
-                dec_out.trim()
-            } else {
-                dec_err.trim()
-            }
-        ));
-    }
-
-    let ncchs = find_extracted_ncchs(&env.work_dir);
-    if ncchs.is_empty() {
-        return Err("解密器未生成任何 .ncch 分区文件".to_string());
-    }
+    let (ncchs, _cleanup_guard) = run_decryptor_collect_ncchs(&env, source).await?;
 
     let mut indexed: Vec<(u32, PathBuf)> = ncchs
         .into_iter()
