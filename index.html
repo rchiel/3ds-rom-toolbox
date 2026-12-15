@@ -23,8 +23,8 @@
       </div>
 
       <main class="main-body">
-        <fieldset id="drop-zone" class="group-box queue-box">
-          <legend>待处理文件（可直接拖入 .cia / .cci / .3ds 文件或文件夹）</legend>
+        <section id="drop-zone" class="group-box queue-box">
+          <div class="group-title">待处理文件（可直接拖入 .cia / .cci / .3ds 文件或文件夹）</div>
 
           <div class="toolbar">
             <button id="btn-add-files" class="btn btn-default" type="button">添加文件…</button>
@@ -52,10 +52,10 @@
               </tbody>
             </table>
           </div>
-        </fieldset>
+        </section>
 
-        <fieldset class="group-box options-box">
-          <legend>转换与输出设置</legend>
+        <section class="group-box options-box">
+          <div class="group-title">转换与输出设置</div>
 
           <div class="form-grid">
             <label class="form-label" for="mode-select">处理模式：</label>
@@ -86,7 +86,7 @@
               </div>
             </div>
           </div>
-        </fieldset>
+        </section>
 
         <div class="action-row">
           <button id="btn-start" class="btn btn-primary" type="button" disabled>开始处理</button>
@@ -99,14 +99,14 @@
           </div>
         </div>
 
-        <fieldset class="group-box log-box">
-          <legend>运行日志</legend>
+        <section class="group-box log-box">
+          <div class="group-title">运行日志</div>
           <div class="log-tools">
             <span class="log-hint">所有解密均在临时目录完成，原始文件不会被改名或覆盖。</span>
             <button id="btn-clear-log" class="btn btn-default btn-xs" type="button">清空日志</button>
           </div>
           <div id="log-output" class="log-console" role="log" aria-live="polite"></div>
-        </fieldset>
+        </section>
       </main>
 
       <footer class="status-bar">

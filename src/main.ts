@@ -43,7 +43,7 @@ const $ = <T extends HTMLElement>(id: string): T => {
   return el as T;
 };
 
-const elDropZone = $<HTMLFieldSetElement>("drop-zone");
+const elDropZone = $<HTMLElement>("drop-zone");
 const elQueueTbody = $<HTMLTableSectionElement>("queue-tbody");
 const elQueueSummary = $<HTMLSpanElement>("queue-summary");
 const elModeSelect = $<HTMLSelectElement>("mode-select");
