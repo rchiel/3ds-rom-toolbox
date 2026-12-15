@@ -23,6 +23,23 @@
 
 ## 使用方式
 
+### 下载运行（免安装）
+
+在 Releases 或 Actions 产物中下载对应平台的 `.zip` 压缩包：
+
+- **Windows**：解压 `3ds-rom-toolbox-windows-x64.zip`，直接双击 `3DS ROM Toolbox.exe` 运行（需保留同目录下的 `bin` 文件夹）。
+- **macOS（Apple Silicon）**：解压 `3ds-rom-toolbox-macos-arm64.zip`，将 `3DS ROM Toolbox.app` 拖入「应用程序」打开。因未经过苹果开发者公证，如首次打开提示“已损坏”或“无法验证开发者”，在终端执行一次：
+  ```bash
+  xattr -cr "/Applications/3DS ROM Toolbox.app"
+  ```
+- **Linux**：解压 `3ds-rom-toolbox-linux-x64.zip`，赋予执行权限后直接运行 `.AppImage`：
+  ```bash
+  chmod +x 3DS-ROM-Toolbox-x86_64.AppImage
+  ./3DS-ROM-Toolbox-x86_64.AppImage
+  ```
+
+### 操作步骤
+
 1. 启动程序后，点击「添加文件…」或「添加文件夹…」，也可以直接把 `.cia` / `.cci` / `.3ds` 拖入窗口。
 2. 在文件列表中确认各文件的类型与加密状态。
 3. 在「处理模式」下拉框中选择需要的操作（混合放了本体和补丁时，直接用默认的「自动智能处理」即可）。
