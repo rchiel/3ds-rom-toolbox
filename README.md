@@ -1,46 +1,95 @@
-# 3DS ROM 工具箱（3DS ROM Toolbox）
+# 3DS ROM Toolbox
 
-一款基于 **Tauri v2 + Rust + 原生 TypeScript** 构建的跨平台 3DS ROM 转换与解密桌面工具，面向 **Windows / macOS（Apple Silicon ARM64 & Intel）/ Linux**，专为 **Azahar / Citra** 模拟器用户设计。
+用于 3DS ROM（`.cia`、`.cci`、`.3ds`）解密与格式转换的桌面工具，支持 Windows、macOS（Apple Silicon / Intel）和 Linux，生成的解密文件可直接用于 Azahar 和 Citra 模拟器。
 
-## 核心特性
+## 功能
 
-- **真正独立桌面应用**：无黑框命令行、无需用户安装 Python，支持系统暗色/亮色主题自适应。
-- **原生拖拽与批量队列**：支持直接拖入 `.cia`、`.cci`、`.3ds` 文件或整个文件夹（自动忽略 macOS `._` 残留文件）。
-- **自动识别 ROM 元数据**：自动解析并展示 Title ID、真实版本号（如 `v4.8.0 (4224)`）、标题类型（游戏本体 / 更新与汉化补丁 / DLC / 试玩版 / 系统 / TWL）以及加密状态。
-- **自动智能处理（推荐模式）**：
-  - 游戏本体 `.cia` → 自动解密并转为 `.cci`
-  - 汉化补丁 / 更新补丁 / DLC `.cia` → 自动解密并**保留 `.cia` 格式**（精确保留 `TitleVersion` 与 `ContentId`），可直接安装到 Azahar / Citra
-  - `.3ds` / `.cci` → 自动解密并输出 `.cci`
-- **不破坏原文件**：所有解密与打包均在独立临时目录完成，绝不重命名或覆盖原始文件（完美支持中文与括号文件名）。
+- CIA 与 CCI 格式互转
+- CIA 解密并保留 `.cia` 格式（适用于更新补丁、汉化补丁、DLC 和游戏本体）
+- 游戏本体 CIA 解密并转为 `.cci`
+- `.cci` / `.3ds` 解密为 `.cci`
+- 自动识别文件类型（游戏本体、更新补丁、DLC、试玩版、系统标题、TWL）、Title ID、版本号和加密状态
+- 支持单个文件和文件夹批量处理，支持直接拖入窗口
+- 自定义输出目录，不修改或重命名源文件
+- 实时日志与进度显示
+
+## 处理模式说明
+
+- **自动智能处理**：游戏本体 `.cia` 转为解密后的 `.cci`；更新补丁与 DLC 保持 `.cia` 格式并解密；`.cci` / `.3ds` 解密为 `.cci`。
+- **CIA 解密（保留 CIA）**：只解密不转格式，保留原版版本号（`TitleVersion`）与 `ContentId`，适用于在模拟器中安装更新补丁、汉化补丁和 DLC。
+- **CIA 转解密后的 CCI**：仅处理游戏本体；队列中如有补丁或 DLC 会自动跳过。
+- **CIA 转 CCI / CCI 转 CIA**：若源文件处于加密状态，会先解密再转换。
+- **CCI / 3DS 解密**：解密卡带镜像并输出 `.cci`。
+
+## 使用方式
+
+1. 启动程序后，点击「添加文件…」或「添加文件夹…」，也可以直接把 `.cia` / `.cci` / `.3ds` 拖入窗口。
+2. 在文件列表中确认各文件的类型与加密状态。
+3. 在「处理模式」下拉框中选择需要的操作（混合放了本体和补丁时，直接用默认的「自动智能处理」即可）。
+4. 如需统一存放结果，点击「浏览…」指定输出目录；留空则输出到各源文件所在目录。
+5. 点击「开始处理」，等待进度条与日志提示完成。
+
+## 依赖工具
+
+程序运行时会调用以下底层命令行工具（打包后的安装包已内置）：
+
+- `ctrtool`（来自 Project_CTR）
+- `makerom`（来自 Project_CTR）
+- `ctrdecrypt` 或 `decrypt`
+- `seeddb.bin`（可选，仅部分需要 Seed 的 9.6+ 游戏解密时需要）
+
+程序按当前系统从 `bin/<platform>/` 目录查找工具，目录命名如下：
+
+- Windows：`windows-x64`
+- macOS：`macos-arm64` / `macos-x64`
+- Linux：`linux-x64` / `linux-arm64`
 
 ## 目录结构
 
 ```text
 3ds-rom-toolbox/
-├── .github/workflows/build.yml      # GitHub Actions 三平台自动构建（Win / macOS ARM / Linux）
+├── .github/workflows/build.yml
+├── index.html
+├── package.json
 ├── scripts/
-│   ├── prepare-tools.sh             # macOS / Linux 一键从源码编译 ctrtool / makerom / ctrdecrypt
-│   └── prepare-tools.ps1            # Windows 工具目录整理脚本
-├── index.html                       # 原生 HTML 入口
-├── src/                             # 纯原生 TypeScript + CSS 前端（无框架依赖）
+│   ├── prepare-tools.sh
+│   └── prepare-tools.ps1
+├── src/
+│   ├── main.ts
+│   ├── styles.css
+│   ├── tauri-api.ts
+│   └── types.ts
 └── src-tauri/
-    ├── src/                         # Rust 跨平台解密/转换后端
-    ├── icons/                       # 三平台应用图标
-    └── resources/bin/               # 各平台底层工具与 seeddb.bin
+    ├── Cargo.toml
+    ├── tauri.conf.json
+    ├── icons/
+    ├── resources/bin/
+    └── src/
+        ├── converter.rs
+        ├── lib.rs
+        ├── main.rs
+        ├── models.rs
+        └── tools.rs
 ```
 
-## 快速构建指南
+## 从源码构建
 
-### 1. 仅预览前端界面（无需 Rust）
+### 环境要求
+
+- Node.js 20 或更高版本
+- Rust 工具链（`rustc` / `cargo`）
+- Windows：Visual Studio Build Tools（勾选「使用 C++ 的桌面开发」）
+- macOS：Xcode Command Line Tools（`xcode-select --install`）
+- Linux（Ubuntu / Debian）：`libwebkit2gtk-4.1-dev`、`libappindicator3-dev`、`librsvg2-dev`、`patchelf`、`build-essential`
+
+### 仅预览界面（不需要 Rust）
 
 ```bash
 npm install
 npm run dev
 ```
 
-### 2. macOS（Apple Silicon M1/M2/M3/M4）本地构建 `.dmg` / `.app`
-
-前置环境：Xcode Command Line Tools（`xcode-select --install`）、Node.js 20+、Rust（`https://rustup.rs`）。
+### macOS / Linux 构建
 
 ```bash
 npm install
@@ -48,40 +97,35 @@ npm install
 npm run tauri:build
 ```
 
-产物位于 `src-tauri/target/release/bundle/dmg/`。
+### Windows 构建
 
-### 3. Windows 10/11 本地构建 `.exe` / `.msi`
-
-前置环境：Node.js 20+、Rust（`https://rustup.rs`）、Visual Studio Build Tools（勾选「使用 C++ 的桌面开发」）。
+将 `ctrtool.exe`、`makerom.exe`、`decrypt.exe`（或 `ctrdecrypt.exe`）放入 `src-tauri/resources/bin/windows-x64/`，或使用脚本复制：
 
 ```powershell
 npm install
-# 如需同步已有工具目录：
-# .\scripts\prepare-tools.ps1 -SourceBinDir "D:\3ds-converters-master\bin"
+.\scripts\prepare-tools.ps1 -SourceBinDir "D:\3ds-converters-master\bin"
 npm run tauri:build
 ```
 
-产物位于 `src-tauri/target/release/bundle/nsis/` 与 `msi/`。
+### GitHub Actions 构建
 
-### 4. Linux（Ubuntu / Debian）本地构建 `.AppImage` / `.deb`
+仓库包含 `.github/workflows/build.yml`，可在 GitHub 仓库的 Actions 页面手动运行工作流，或推送 `v*` 标签（如 `v1.0.0`），自动构建 Windows、macOS（ARM64）和 Linux 安装包。
 
-```bash
-sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf build-essential
-npm install
-./scripts/prepare-tools.sh
-npm run tauri:build
-```
+## 常见问题
 
-### 5. GitHub Actions 三端一键云构建（推荐）
+### 状态栏提示缺少工具
+检查 `src-tauri/resources/bin/<platform>/` 下是否包含 `ctrtool`、`makerom` 和 `ctrdecrypt`（Windows 为 `.exe`）。macOS 与 Linux 可运行 `./scripts/prepare-tools.sh` 编译生成。
 
-将本仓库推送到你的 GitHub 仓库后：
-- 在 GitHub 仓库 **Actions → Build Cross-Platform Releases → Run workflow** 手动触发，或推送 `v1.0.0` 这类版本 Tag；
-- 云端会自动同时编译并打包 **Windows x64**、**macOS Apple Silicon (ARM64)**、**Linux x64** 三个平台的安装包。
+### 更新补丁或 DLC 无法转为 CCI
+3DS 的更新补丁（`0004000e`）和 DLC（`0004008c`）只能以 `.cia` 形式安装到模拟器，不能转为 `.cci`。处理这类文件请使用「CIA 解密（保留 CIA）」或「自动智能处理」。
 
-## 致谢与许可
+### 转换大文件耗时较长
+体积在 1GB 以上的游戏解密与重新打包通常需要数分钟，处理期间界面保持响应，可在底部日志查看进度。
 
-本项目为全新独立实现的跨平台桌面工具，向以下开源项目与社区作者致谢：
+## 致谢
 
-- **3DSGuy / profi200 / jakcron** — [Project_CTR](https://github.com/3DSGuy/Project_CTR)（`ctrtool`、`makerom`）
-- **shijimasoft** — [ctrdecrypt](https://github.com/shijimasoft/ctrdecrypt)（Rust 跨平台 3DS 解密器）
-- **54634564 / matif / @xxmichibxx / @rohithvishaal** — 原始 Windows 3DS 解密与转换工作流灵感（Batch CIA 3DS Decryptor Redux & 3ds-converters）
+- 3DSGuy / profi200 / jakcron - [Project_CTR](https://github.com/3DSGuy/Project_CTR)（`ctrtool`、`makerom`）
+- shijimasoft - [ctrdecrypt](https://github.com/shijimasoft/ctrdecrypt)
+- 54634564 - `decrypt.exe`
+- matif / @xxmichibxx - Batch CIA 3DS Decryptor Redux
+- @rohithvishaal - [3ds-converters](https://github.com/rohithvishaal/3ds-converters)
