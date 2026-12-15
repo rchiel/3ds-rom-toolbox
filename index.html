@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3DS ROM 工具箱</title>
+  </head>
+  <body>
+    <div id="app" class="app-window">
+      <header class="title-bar">
+        <div class="title-left">
+          <span class="badge-3ds">3DS</span>
+          <span class="app-title">ROM 转换与解密工具</span>
+          <span class="app-ver">v1.0</span>
+        </div>
+        <div class="title-right">
+          <button id="btn-check-tools" class="bar-btn" type="button">检查底层工具</button>
+        </div>
+      </header>
+
+      <div id="preview-banner" class="notice-bar hidden">
+        预览模式：当前未运行在 Tauri 桌面容器内，以下为示例数据。
+      </div>
+
+      <main class="main-body">
+        <fieldset id="drop-zone" class="group-box queue-box">
+          <legend>待处理文件（可直接拖入 .cia / .cci / .3ds 文件或文件夹）</legend>
+
+          <div class="toolbar">
+            <button id="btn-add-files" class="btn btn-default" type="button">添加文件…</button>
+            <button id="btn-add-folder" class="btn btn-default" type="button">添加文件夹…</button>
+            <button id="btn-clear-queue" class="btn btn-default" type="button">清空列表</button>
+            <span id="queue-summary" class="toolbar-info">共 0 个文件</span>
+          </div>
+
+          <div class="table-wrap">
+            <table class="rom-table">
+              <thead>
+                <tr>
+                  <th class="col-name">文件名</th>
+                  <th class="col-kind">类型</th>
+                  <th class="col-id">Title ID / 版本</th>
+                  <th class="col-state">状态</th>
+                  <th class="col-size">大小</th>
+                  <th class="col-act">操作</th>
+                </tr>
+              </thead>
+              <tbody id="queue-tbody">
+                <tr class="empty-row">
+                  <td colspan="6">暂无文件，点击上方按钮或直接将文件拖到此窗口中。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </fieldset>
+
+        <fieldset class="group-box options-box">
+          <legend>转换与输出设置</legend>
+
+          <div class="form-grid">
+            <label class="form-label" for="mode-select">处理模式：</label>
+            <div class="form-field">
+              <select id="mode-select" class="input-select">
+                <option value="smart_auto">自动智能处理（本体 CIA→解密 CCI，补丁/DLC→保留解密 CIA）</option>
+                <option value="cia_decrypt">CIA 解密（保留 CIA，适用于更新补丁 / 汉化补丁 / DLC / 游戏）</option>
+                <option value="cia_to_decrypted_cci">CIA 转解密后的 CCI（仅游戏本体）</option>
+                <option value="cia_to_cci">CIA 转 CCI（若已加密则自动先解密）</option>
+                <option value="cci_to_cia">CCI 转 CIA（若已加密则自动先解密）</option>
+                <option value="cci_decrypt">CCI / 3DS 解密（输出已解密的 CCI）</option>
+              </select>
+              <div id="mode-hint" class="field-note"></div>
+            </div>
+
+            <label class="form-label" for="output-dir">输出目录：</label>
+            <div class="form-field">
+              <div class="dir-row">
+                <input
+                  id="output-dir"
+                  class="input-text"
+                  type="text"
+                  placeholder="留空则输出到各源文件所在目录（不修改原文件）"
+                  readonly
+                />
+                <button id="btn-pick-output" class="btn btn-default" type="button">浏览…</button>
+                <button id="btn-clear-output" class="btn btn-default" type="button">同级目录</button>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="action-row">
+          <button id="btn-start" class="btn btn-primary" type="button" disabled>开始处理</button>
+          <button id="btn-open-output" class="btn btn-default" type="button" disabled>打开输出目录</button>
+          <div class="progress-wrap">
+            <div class="progress-track">
+              <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <span id="progress-percent" class="progress-pct">0%</span>
+          </div>
+        </div>
+
+        <fieldset class="group-box log-box">
+          <legend>运行日志</legend>
+          <div class="log-tools">
+            <span class="log-hint">所有解密均在临时目录完成，原始文件不会被改名或覆盖。</span>
+            <button id="btn-clear-log" class="btn btn-default btn-xs" type="button">清空日志</button>
+          </div>
+          <div id="log-output" class="log-console" role="log" aria-live="polite"></div>
+        </fieldset>
+      </main>
+
+      <footer class="status-bar">
+        <span id="status-left" class="status-cell status-grow">就绪</span>
+        <span id="tool-status-cell" class="status-cell status-tools">工具状态：正在检测…</span>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

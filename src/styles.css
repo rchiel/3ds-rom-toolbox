@@ -1,0 +1,521 @@
+:root {
+  --bg-window: #f0f0f0;
+  --bg-panel: #ffffff;
+  --bg-header: #1a1a1a;
+  --bg-sub: #f7f7f7;
+  --bg-console: #161616;
+  --border: #c6c6c6;
+  --border-light: #e2e2e2;
+  --text: #1a1a1a;
+  --text-muted: #595959;
+  --red: #d91e2a;
+  --red-hover: #b8141f;
+  --red-soft: #fdecec;
+  --green: #187a3b;
+  --amber: #a15c00;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-window);
+  color: var(--text);
+  font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB",
+    "Noto Sans CJK SC", sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  user-select: none;
+}
+
+.app-window {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* 顶部黑底 + 3DS 红边条 */
+.title-bar {
+  background: var(--bg-header);
+  color: #ffffff;
+  border-bottom: 3px solid var(--red);
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.badge-3ds {
+  background: var(--red);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 2px 6px;
+  border-radius: 2px;
+  letter-spacing: 0.5px;
+}
+
+.app-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+
+.app-ver {
+  font-size: 11px;
+  color: #aaaaaa;
+}
+
+.bar-btn {
+  background: #2b2b2b;
+  color: #f0f0f0;
+  border: 1px solid #4a4a4a;
+  border-radius: 2px;
+  padding: 4px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.bar-btn:hover {
+  background: #383838;
+  border-color: #707070;
+}
+
+.notice-bar {
+  background: var(--red-soft);
+  color: var(--red-hover);
+  border-bottom: 1px solid #f0b8bc;
+  padding: 5px 14px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* 主体纵向经典分组布局 */
+.main-body {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.group-box {
+  margin: 0;
+  padding: 8px 10px 10px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  min-width: 0;
+}
+
+.group-box > legend {
+  padding: 0 6px;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.queue-box {
+  flex: 1.25;
+  min-height: 155px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.queue-box.drag-over {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+
+.options-box {
+  flex-shrink: 0;
+}
+
+.log-box {
+  flex: 1;
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* 工具条 */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.toolbar-info {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* 经典列表表格 */
+.table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  background: #ffffff;
+}
+
+.rom-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12.5px;
+}
+
+.rom-table thead th {
+  position: sticky;
+  top: 0;
+  background: #ebebeb;
+  color: #222222;
+  font-weight: 600;
+  text-align: left;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid #d8d8d8;
+  white-space: nowrap;
+}
+
+.rom-table thead th:last-child {
+  border-right: none;
+}
+
+.rom-table tbody td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border-light);
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rom-table tbody tr:nth-child(even) {
+  background: #fafafa;
+}
+
+.rom-table tbody tr:hover:not(.empty-row) {
+  background: #f5eaea;
+}
+
+.rom-table tbody tr.row-invalid td {
+  color: var(--red);
+}
+
+.empty-row td {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 26px 10px;
+}
+
+.col-name {
+  width: 34%;
+}
+
+.col-kind {
+  width: 14%;
+}
+
+.col-id {
+  width: 24%;
+}
+
+.col-state {
+  width: 11%;
+}
+
+.col-size {
+  width: 10%;
+}
+
+.col-act {
+  width: 7%;
+  text-align: center;
+}
+
+.mono {
+  font-family: Consolas, "Cascadia Mono", Menlo, monospace;
+  font-size: 12px;
+}
+
+.state-enc {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.state-dec {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.state-err {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.kind-patch {
+  color: var(--red-hover);
+  font-weight: 600;
+}
+
+.kind-game {
+  color: #1a1a1a;
+  font-weight: 600;
+}
+
+.link-remove {
+  background: transparent;
+  border: none;
+  color: #666666;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 1px 4px;
+  text-decoration: underline;
+}
+
+.link-remove:hover:not(:disabled) {
+  color: var(--red);
+}
+
+/* 表单区域 */
+.form-grid {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 8px 8px;
+  align-items: start;
+}
+
+.form-label {
+  padding-top: 5px;
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.form-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.input-select,
+.input-text {
+  width: 100%;
+  height: 28px;
+  padding: 2px 8px;
+  border: 1px solid #ababab;
+  border-radius: 2px;
+  background: #ffffff;
+  color: var(--text);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.input-select:focus,
+.input-text:focus {
+  border-color: var(--red);
+}
+
+.field-note {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.dir-row {
+  display: flex;
+  gap: 6px;
+}
+
+.dir-row .input-text {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 按钮 */
+.btn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 2px;
+  font-size: 12.5px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-default {
+  background: #f5f5f5;
+  color: #1a1a1a;
+  border: 1px solid #adadad;
+}
+
+.btn-default:hover:not(:disabled) {
+  background: #eaeaea;
+  border-color: #7a7a7a;
+}
+
+.btn-primary {
+  background: var(--red);
+  color: #ffffff;
+  border: 1px solid #a8101a;
+  font-weight: 700;
+  padding: 0 22px;
+  height: 30px;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--red-hover);
+}
+
+.btn-xs {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+/* 操作与进度行 */
+.action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.progress-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+}
+
+.progress-track {
+  flex: 1;
+  height: 14px;
+  background: #ffffff;
+  border: 1px solid #adadad;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--red);
+  transition: width 0.15s linear;
+}
+
+.progress-pct {
+  width: 36px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: Consolas, Menlo, monospace;
+}
+
+/* 日志控制台（3DS 黑屏质感） */
+.log-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.log-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.log-console {
+  flex: 1;
+  min-height: 90px;
+  overflow-y: auto;
+  background: var(--bg-console);
+  color: #e6e6e6;
+  border: 1px solid #333333;
+  border-radius: 2px;
+  padding: 7px 9px;
+  font-family: Consolas, "Cascadia Mono", Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.log-line {
+  margin-bottom: 2px;
+}
+
+.log-warn {
+  color: #f5b942;
+}
+
+.log-error {
+  color: #ff6b6b;
+}
+
+.log-success {
+  color: #6ee787;
+}
+
+/* 底部经典状态栏 */
+.status-bar {
+  height: 24px;
+  background: #e6e6e6;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  font-size: 11.5px;
+  color: #333333;
+  flex-shrink: 0;
+}
+
+.status-cell {
+  padding: 0 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-grow {
+  flex: 1;
+  border-right: 1px solid var(--border);
+}
+
+.status-tools.ok {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.status-tools.missing {
+  color: var(--red);
+  font-weight: 700;
+}

@@ -1,0 +1,28 @@
+# Node / Vite
+node_modules/
+dist/
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# OS & Editors
+.DS_Store
+._*
+Thumbs.db
+.vscode/
+.idea/
+
+# Local ROM test files & logs
+*.cia
+*.cci
+*.3ds
+*.ncch
+*.log
+
+# Platform helper binaries & seeddb (downloaded/built per platform by scripts or CI)
+src-tauri/resources/bin/windows-*/
+src-tauri/resources/bin/macos-*/
+src-tauri/resources/bin/linux-*/
+src-tauri/resources/bin/seeddb.bin
+
