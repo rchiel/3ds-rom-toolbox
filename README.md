@@ -14,6 +14,7 @@ A desktop utility for decrypting and converting Nintendo 3DS ROM files (`.cia`, 
 - Single-file and folder batch processing with drag-and-drop support
 - Custom output directory; original files are never modified or renamed
 - Real-time log output and progress indicator
+- Built-in UI language switcher (English, Simplified Chinese, Traditional Chinese, Japanese, German, French, Spanish, Portuguese, Russian)
 
 ## Processing Modes
 

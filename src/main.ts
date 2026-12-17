@@ -1,5 +1,14 @@
 import "./styles.css";
 import {
+  LOCALE_OPTIONS,
+  TRANSLATIONS,
+  detectInitialLocale,
+  formatBackendLog,
+  saveLocale,
+  type LocaleCode,
+  type Messages,
+} from "./i18n";
+import {
   checkTools,
   inspectPaths,
   isTauriRuntime,
@@ -11,25 +20,15 @@ import {
 } from "./tauri-api";
 import type { JobMode, LogEventPayload, RomInfo, ToolCheckResult } from "./types";
 
-const MODE_HINTS: Record<JobMode, string> = {
-  smart_auto:
-    "自动分流：游戏本体 CIA → 解密 CCI；更新/汉化补丁与 DLC → 解密并保留 CIA；.3ds/.cci → 解密 CCI。",
-  cia_decrypt:
-    "仅解密并保留 .cia 格式（完整保留版本号与 ContentId），适用于 Azahar / Citra 安装汉化补丁、升级补丁和 DLC。",
-  cia_to_decrypted_cci:
-    "仅适用于游戏本体 CIA；如队列中包含补丁或 DLC，会自动跳过并提示。",
-  cia_to_cci: "直接将 CIA 转为 CCI；若原文件已加密则自动先解密再转换。",
-  cci_to_cia: "直接将 CCI 转为 CIA；若原文件已加密则自动先解密再转换。",
-  cci_decrypt: "解密加密状态的 .cci / .3ds 镜像，输出已解密的 .cci。",
-};
-
 const state: {
+  locale: LocaleCode;
   queue: RomInfo[];
   running: boolean;
   outputDir: string | null;
   lastOutputDir: string | null;
   toolStatus: ToolCheckResult | null;
 } = {
+  locale: detectInitialLocale(),
   queue: [],
   running: false,
   outputDir: null,
@@ -37,18 +36,34 @@ const state: {
   toolStatus: null,
 };
 
+const t = (): Messages => TRANSLATIONS[state.locale];
+
 const $ = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Missing element #${id}`);
   return el as T;
 };
 
+const elAppTitle = $<HTMLSpanElement>("app-title");
+const elLangSelect = $<HTMLSelectElement>("lang-select");
 const elDropZone = $<HTMLElement>("drop-zone");
+const elQueueGroupTitle = $<HTMLDivElement>("queue-group-title");
 const elQueueTbody = $<HTMLTableSectionElement>("queue-tbody");
 const elQueueSummary = $<HTMLSpanElement>("queue-summary");
+const elThName = $<HTMLTableCellElement>("th-name");
+const elThKind = $<HTMLTableCellElement>("th-kind");
+const elThId = $<HTMLTableCellElement>("th-id");
+const elThState = $<HTMLTableCellElement>("th-state");
+const elThSize = $<HTMLTableCellElement>("th-size");
+const elThAct = $<HTMLTableCellElement>("th-act");
+const elOptionsGroupTitle = $<HTMLDivElement>("options-group-title");
+const elLabelMode = $<HTMLLabelElement>("label-mode");
+const elLabelOutputDir = $<HTMLLabelElement>("label-output-dir");
 const elModeSelect = $<HTMLSelectElement>("mode-select");
 const elModeHint = $<HTMLDivElement>("mode-hint");
 const elOutputDir = $<HTMLInputElement>("output-dir");
+const elLogGroupTitle = $<HTMLDivElement>("log-group-title");
+const elLogHint = $<HTMLSpanElement>("log-hint");
 const elToolCell = $<HTMLSpanElement>("tool-status-cell");
 const elStatusLeft = $<HTMLSpanElement>("status-left");
 const elPreviewBanner = $<HTMLDivElement>("preview-banner");
@@ -83,15 +98,11 @@ function nowTime(): string {
 }
 
 function appendLog(entry: LogEventPayload): void {
+  const m = t();
   const line = document.createElement("div");
   line.className = `log-line log-${entry.level}`;
-  const tagMap: Record<LogEventPayload["level"], string> = {
-    info: "信息",
-    warn: "警告",
-    error: "错误",
-    success: "完成",
-  };
-  line.textContent = `[${entry.timestamp}] [${tagMap[entry.level]}] ${entry.message}`;
+  const text = formatBackendLog(m, entry.code, entry.params, entry.message);
+  line.textContent = `[${entry.timestamp}] [${m.logLevel[entry.level]}] ${text}`;
   elLogOutput.appendChild(line);
   while (elLogOutput.childElementCount > 1000) {
     elLogOutput.firstElementChild?.remove();
@@ -108,27 +119,28 @@ function setProgress(current: number, total: number, statusText: string): void {
 
 function renderModeHint(): void {
   const mode = elModeSelect.value as JobMode;
-  elModeHint.textContent = MODE_HINTS[mode] ?? "";
+  elModeHint.textContent = t().modes[mode]?.hint ?? "";
 }
 
 function renderToolStatus(status: ToolCheckResult): void {
   state.toolStatus = status;
+  const m = t();
   if (status.ready) {
     elToolCell.className = "status-cell status-tools ok";
-    elToolCell.textContent = `工具已就绪 (${status.platform})`;
+    elToolCell.textContent = m.toolsReady(status.platform);
     elToolCell.title = [
-      `ctrtool: ${status.ctrtool.path ?? "已找到"}`,
-      `makerom: ${status.makerom.path ?? "已找到"}`,
-      `decrypt: ${status.decrypt.path ?? "已找到"}`,
-      `seeddb: ${status.seeddb.found ? status.seeddb.path : "未找到"}`,
+      `ctrtool: ${status.ctrtool.path ?? m.toolsFoundFallback}`,
+      `makerom: ${status.makerom.path ?? m.toolsFoundFallback}`,
+      `decrypt: ${status.decrypt.path ?? m.toolsFoundFallback}`,
+      `seeddb: ${status.seeddb.found ? status.seeddb.path : m.seeddbMissing}`,
     ].join("\n");
   } else {
     const missing = [status.ctrtool, status.makerom, status.decrypt]
-      .filter((t) => !t.found)
-      .map((t) => t.name)
+      .filter((item) => !item.found)
+      .map((item) => item.name)
       .join(" / ");
     elToolCell.className = "status-cell status-tools missing";
-    elToolCell.textContent = `缺少工具: ${missing}`;
+    elToolCell.textContent = m.toolsMissing(missing);
     elToolCell.title = status.searchHint;
   }
   syncButtons();
@@ -144,6 +156,7 @@ function syncButtons(): void {
   btnPickOutput.disabled = state.running;
   btnClearOutput.disabled = state.running;
   elModeSelect.disabled = state.running;
+  elLangSelect.disabled = state.running;
   btnOpenOutput.disabled = !(state.outputDir || state.lastOutputDir);
 }
 
@@ -156,11 +169,12 @@ function escapeHtml(text: string): string {
 }
 
 function renderQueue(): void {
+  const m = t();
   if (state.queue.length === 0) {
-    elQueueSummary.textContent = "共 0 个文件";
+    elQueueSummary.textContent = m.queueCountZero;
     elQueueTbody.innerHTML = `
       <tr class="empty-row">
-        <td colspan="6">暂无文件，点击上方按钮或直接将文件拖到此窗口中。</td>
+        <td colspan="6">${escapeHtml(m.queueEmpty)}</td>
       </tr>
     `;
     syncButtons();
@@ -168,27 +182,28 @@ function renderQueue(): void {
   }
 
   const encryptedCount = state.queue.filter((x) => x.isValid && x.isEncrypted).length;
-  elQueueSummary.textContent = `共 ${state.queue.length} 个文件（其中 ${encryptedCount} 个已加密）`;
+  elQueueSummary.textContent = m.queueSummary(state.queue.length, encryptedCount);
 
   elQueueTbody.innerHTML = state.queue
     .map((item, idx) => {
       const kindCls =
         item.kind === "patch" || item.kind === "dlc" ? "kind-patch" : "kind-game";
+      const kindLabel = m.kinds[item.kind] ?? item.kindLabel;
 
       const stateHtml = !item.isValid
-        ? `<span class="state-err" title="${escapeHtml(item.errorMessage ?? "")}">无效</span>`
+        ? `<span class="state-err" title="${escapeHtml(item.errorMessage ?? "")}">${escapeHtml(m.stateInvalid)}</span>`
         : item.isEncrypted
-          ? `<span class="state-enc">已加密</span>`
-          : `<span class="state-dec">已解密</span>`;
+          ? `<span class="state-enc">${escapeHtml(m.stateEncrypted)}</span>`
+          : `<span class="state-dec">${escapeHtml(m.stateDecrypted)}</span>`;
 
       const idVer = item.isValid
         ? `${item.titleId || "-"} / v${item.versionStr}`
-        : item.errorMessage ?? "无法解析";
+        : item.errorMessage ?? m.parseErrorFallback;
 
       return `
         <tr class="${item.isValid ? "" : "row-invalid"}">
           <td title="${escapeHtml(item.path)}">${escapeHtml(item.fileName)}</td>
-          <td class="${kindCls}">${escapeHtml(item.kindLabel)}</td>
+          <td class="${kindCls}">${escapeHtml(kindLabel)}</td>
           <td class="mono" title="${escapeHtml(idVer)}">${escapeHtml(idVer)}</td>
           <td>${stateHtml}</td>
           <td class="mono">${formatBytes(item.sizeBytes)}</td>
@@ -198,7 +213,7 @@ function renderQueue(): void {
               type="button"
               data-remove-index="${idx}"
               ${state.running ? "disabled" : ""}
-            >移除</button>
+            >${escapeHtml(m.remove)}</button>
           </td>
         </tr>
       `;
@@ -218,13 +233,72 @@ function renderQueue(): void {
   syncButtons();
 }
 
+function applyLocale(locale: LocaleCode): void {
+  state.locale = locale;
+  saveLocale(locale);
+  const m = t();
+
+  document.documentElement.lang = locale;
+  document.title = m.docTitle;
+  elAppTitle.textContent = m.appTitle;
+  btnCheckTools.textContent = m.checkTools;
+  elPreviewBanner.textContent = m.previewNotice;
+
+  elQueueGroupTitle.textContent = m.queueGroupTitle;
+  btnAddFiles.textContent = m.addFiles;
+  btnAddFolder.textContent = m.addFolder;
+  btnClearQueue.textContent = m.clearList;
+
+  elThName.textContent = m.colName;
+  elThKind.textContent = m.colKind;
+  elThId.textContent = m.colIdVer;
+  elThState.textContent = m.colState;
+  elThSize.textContent = m.colSize;
+  elThAct.textContent = m.colAction;
+
+  elOptionsGroupTitle.textContent = m.optionsGroupTitle;
+  elLabelMode.textContent = m.modeLabel;
+  elLabelOutputDir.textContent = m.outputDirLabel;
+  elOutputDir.placeholder = m.outputDirPlaceholder;
+  btnPickOutput.textContent = m.browse;
+  btnClearOutput.textContent = m.sameDir;
+
+  for (const opt of Array.from(elModeSelect.options)) {
+    const modeKey = opt.value as JobMode;
+    if (m.modes[modeKey]) {
+      opt.textContent = m.modes[modeKey].label;
+    }
+  }
+  renderModeHint();
+
+  btnStart.textContent = m.startBtn;
+  btnOpenOutput.textContent = m.openOutputBtn;
+
+  elLogGroupTitle.textContent = m.logGroupTitle;
+  elLogHint.textContent = m.logHint;
+  btnClearLog.textContent = m.clearLog;
+
+  if (!state.running) {
+    elStatusLeft.textContent = m.statusReady;
+  }
+
+  if (state.toolStatus) {
+    renderToolStatus(state.toolStatus);
+  } else {
+    elToolCell.textContent = m.toolsChecking;
+  }
+
+  renderQueue();
+}
+
 async function addPathsToQueue(paths: string[]): Promise<void> {
   if (paths.length === 0 || state.running) return;
-  elStatusLeft.textContent = "正在扫描文件…";
+  const m = t();
+  elStatusLeft.textContent = m.statusScanning;
   appendLog({
     timestamp: nowTime(),
     level: "info",
-    message: `正在扫描并解析 ${paths.length} 个路径…`,
+    message: m.logScanningPaths(paths.length),
   });
 
   try {
@@ -238,26 +312,27 @@ async function addPathsToQueue(paths: string[]): Promise<void> {
         added += 1;
       }
     }
-    elStatusLeft.textContent = added > 0 ? `已添加 ${added} 个文件，就绪` : "未发现新文件";
+    elStatusLeft.textContent = added > 0 ? m.statusAdded(added) : m.statusNoNewFiles;
     appendLog({
       timestamp: nowTime(),
       level: added > 0 ? "success" : "warn",
-      message: added > 0 ? `已加入队列 ${added} 个 ROM 文件。` : "未发现新的 .cia / .cci / .3ds 文件。",
+      message: added > 0 ? m.logAddedToQueue(added) : m.logNoNewRoms,
     });
     renderQueue();
   } catch (err) {
-    elStatusLeft.textContent = "解析失败";
+    elStatusLeft.textContent = m.statusParseFailed;
     appendLog({
       timestamp: nowTime(),
       level: "error",
-      message: `解析文件失败：${String(err)}`,
+      message: m.logParseFailed(String(err)),
     });
   }
 }
 
 async function refreshTools(): Promise<void> {
+  const m = t();
   elToolCell.className = "status-cell status-tools";
-  elToolCell.textContent = "工具状态：正在检测…";
+  elToolCell.textContent = m.toolsChecking;
   try {
     const status = await checkTools();
     renderToolStatus(status);
@@ -265,14 +340,14 @@ async function refreshTools(): Promise<void> {
       appendLog({
         timestamp: nowTime(),
         level: "warn",
-        message: `缺少底层工具，请检查：${status.searchHint}`,
+        message: t().logToolsMissing(status.searchHint),
       });
     }
   } catch (err) {
     appendLog({
       timestamp: nowTime(),
       level: "error",
-      message: `检测工具失败：${String(err)}`,
+      message: t().logToolsCheckFailed(String(err)),
     });
   }
 }
@@ -281,15 +356,16 @@ async function startJobs(): Promise<void> {
   const validItems = state.queue.filter((x) => x.isValid);
   if (validItems.length === 0 || state.running) return;
 
+  const m = t();
   const mode = elModeSelect.value as JobMode;
   state.running = true;
   syncButtons();
-  setProgress(0, validItems.length, `准备处理 ${validItems.length} 个文件…`);
+  setProgress(0, validItems.length, m.statusPreparing(validItems.length));
 
   appendLog({
     timestamp: nowTime(),
     level: "info",
-    message: `开始执行任务（共 ${validItems.length} 项，模式：${elModeSelect.selectedOptions[0]?.textContent ?? mode}）`,
+    message: m.logBatchStart(validItems.length, m.modes[mode].label),
   });
 
   try {
@@ -306,22 +382,24 @@ async function startJobs(): Promise<void> {
       if (idx > 0) state.lastOutputDir = firstOut.slice(0, idx);
     }
 
+    const cur = t();
     setProgress(
       result.total,
       result.total,
-      `处理完成：成功 ${result.succeeded}，跳过 ${result.skipped}，失败 ${result.failed}`,
+      cur.statusFinished(result.succeeded, result.skipped, result.failed),
     );
     appendLog({
       timestamp: nowTime(),
       level: result.failed > 0 ? "warn" : "success",
-      message: `全部结束 — 成功 ${result.succeeded} / 跳过 ${result.skipped} / 失败 ${result.failed}`,
+      message: cur.logBatchDone(result.succeeded, result.skipped, result.failed),
     });
   } catch (err) {
-    setProgress(0, 1, "执行发生错误");
+    const cur = t();
+    setProgress(0, 1, cur.statusRunError);
     appendLog({
       timestamp: nowTime(),
       level: "error",
-      message: `批量执行异常：${String(err)}`,
+      message: cur.logBatchError(String(err)),
     });
   } finally {
     state.running = false;
@@ -330,24 +408,35 @@ async function startJobs(): Promise<void> {
 }
 
 async function init(): Promise<void> {
-  renderModeHint();
-  renderQueue();
+  for (const opt of LOCALE_OPTIONS) {
+    const el = document.createElement("option");
+    el.value = opt.code;
+    el.textContent = opt.nativeName;
+    elLangSelect.appendChild(el);
+  }
+  elLangSelect.value = state.locale;
+  elLangSelect.addEventListener("change", () => {
+    applyLocale(elLangSelect.value as LocaleCode);
+  });
+
+  applyLocale(state.locale);
 
   elModeSelect.addEventListener("change", renderModeHint);
 
   btnAddFiles.addEventListener("click", async () => {
-    const files = await pickRomFiles();
+    const m = t();
+    const files = await pickRomFiles(m.dialogPickFilesTitle, m.dialogFilterRom);
     await addPathsToQueue(files);
   });
 
   btnAddFolder.addEventListener("click", async () => {
-    const folder = await pickFolder("选择包含 3DS ROM 的文件夹");
+    const folder = await pickFolder(t().dialogPickFolderTitle);
     if (folder) await addPathsToQueue([folder]);
   });
 
   btnClearQueue.addEventListener("click", () => {
     state.queue = [];
-    setProgress(0, 1, "就绪");
+    setProgress(0, 1, t().statusReady);
     renderQueue();
   });
 
@@ -356,7 +445,7 @@ async function init(): Promise<void> {
   });
 
   btnPickOutput.addEventListener("click", async () => {
-    const folder = await pickFolder("选择输出目录");
+    const folder = await pickFolder(t().dialogPickOutputTitle);
     if (folder) {
       state.outputDir = folder;
       elOutputDir.value = folder;
@@ -392,8 +481,16 @@ async function init(): Promise<void> {
 
   await subscribeEvents({
     onLog: (payload) => appendLog(payload),
-    onProgress: (p) =>
-      setProgress(p.current, p.total, `${p.stage} (${p.current}/${p.total})：${p.fileName}`),
+    onProgress: (p) => {
+      const m = t();
+      const stageText =
+        p.stage === "processing"
+          ? m.stageProcessing
+          : p.stage === "done"
+            ? m.stageDone
+            : p.stage;
+      setProgress(p.current, p.total, m.statusProgress(stageText, p.current, p.total, p.fileName));
+    },
     onDropFiles: (paths) => void addPathsToQueue(paths),
     onDragHover: (hovering) => elDropZone.classList.toggle("drag-over", hovering),
   });
@@ -401,7 +498,7 @@ async function init(): Promise<void> {
   appendLog({
     timestamp: nowTime(),
     level: "info",
-    message: "就绪。拖入 .cia / .cci / .3ds 文件或文件夹即可开始处理。",
+    message: t().logStartupReady,
   });
   await refreshTools();
 }

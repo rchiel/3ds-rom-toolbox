@@ -23,6 +23,20 @@ pub enum RomKind {
     Unknown,
 }
 
+impl RomKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RomKind::Game => "game",
+            RomKind::Patch => "patch",
+            RomKind::Dlc => "dlc",
+            RomKind::Demo => "demo",
+            RomKind::System => "system",
+            RomKind::Twl => "twl",
+            RomKind::Unknown => "unknown",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RomInfo {
@@ -88,6 +102,8 @@ pub struct LogEventPayload {
     pub timestamp: String,
     pub level: String,
     pub message: String,
+    pub code: Option<String>,
+    pub params: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

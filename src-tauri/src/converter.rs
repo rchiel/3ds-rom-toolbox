@@ -29,10 +29,22 @@ struct ParsedCia {
 }
 
 pub fn emit_log(app: &AppHandle, level: &str, message: impl Into<String>) {
+    emit_log_coded(app, level, None, Vec::new(), message);
+}
+
+pub fn emit_log_coded(
+    app: &AppHandle,
+    level: &str,
+    code: Option<&str>,
+    params: Vec<String>,
+    message: impl Into<String>,
+) {
     let payload = LogEventPayload {
         timestamp: Local::now().format("%H:%M:%S").to_string(),
         level: level.to_string(),
         message: message.into(),
+        code: code.map(|s| s.to_string()),
+        params,
     };
     let _ = app.emit("converter-log", payload);
 }
@@ -796,7 +808,13 @@ async fn decrypt_cia_to_path(
     }
 
     if kind == RomKind::Twl {
-        emit_log(app, "info", "正在提取 TWL/DSi 内容并重打包为已解密 CIA…");
+        emit_log_coded(
+            app,
+            "info",
+            Some("decrypting_twl"),
+            Vec::new(),
+            "正在提取 TWL/DSi 内容并重打包为已解密 CIA…",
+        );
         let app_out = env.work_dir.join("bin").join("00000000.app");
         let args = vec![
             format!("--contents={}", app_out.display()),
@@ -844,9 +862,11 @@ async fn decrypt_cia_to_path(
         return Ok(());
     }
 
-    emit_log(
+    emit_log_coded(
         app,
         "info",
+        Some("decrypting_cia"),
+        vec![kind.as_str().to_string()],
         format!("正在解密 {} 的 NCCH 分区（不修改源文件）…", parsed.info.kind_label),
     );
     let (ncchs, _cleanup_guard) = run_decryptor_collect_ncchs(&env, source).await?;
@@ -886,9 +906,11 @@ async fn decrypt_cia_to_path(
     mk_args.push("-ver".to_string());
     mk_args.push(ver_int.to_string());
 
-    emit_log(
+    emit_log_coded(
         app,
         "info",
+        Some("repacking_cia"),
+        vec![parsed.info.version_str.clone(), ver_int.to_string()],
         format!(
             "正在重打包为已解密 CIA（保留版本 v{} / {}）…",
             parsed.info.version_str, ver_int
@@ -924,7 +946,13 @@ async fn decrypt_ncsd_to_cci(
         fs::create_dir_all(parent).map_err(|e| format!("创建输出目录失败：{e}"))?;
     }
 
-    emit_log(app, "info", "正在解密 3DS/CCI 分区（不修改源文件）…");
+    emit_log_coded(
+        app,
+        "info",
+        Some("decrypting_ncsd"),
+        Vec::new(),
+        "正在解密 3DS/CCI 分区（不修改源文件）…",
+    );
     let (ncchs, _cleanup_guard) = run_decryptor_collect_ncchs(&env, source).await?;
 
     let mut indexed: Vec<(u32, PathBuf)> = ncchs
@@ -955,7 +983,7 @@ async fn decrypt_ncsd_to_cci(
         mk_args.push(format!("{}:{}:{}", ncch_path.display(), idx, idx));
     }
 
-    emit_log(app, "info", "正在打包已解密 CCI…");
+    emit_log_coded(app, "info", Some("packing_cci"), Vec::new(), "正在打包已解密 CCI…");
     let (rc, mk_out, mk_err) = run_external(&env.makerom, &mk_args, &env.work_dir, None).await?;
     if rc != 0 || !dest_path.exists() {
         return Err(format!(
@@ -1188,7 +1216,13 @@ async fn process_single_file(
                 };
             }
 
-            emit_log(app, "info", "正在将解密后的本体 CIA 转换为 CCI…");
+            emit_log_coded(
+                app,
+                "info",
+                Some("converting_cia_to_cci"),
+                Vec::new(),
+                "正在将解密后的本体 CIA 转换为 CCI…",
+            );
             match makerom_convert(tools, "-ciatocci", &temp_dec_cia, &dest).await {
                 Ok(()) => JobItemResult {
                     source_path: source_str,
@@ -1259,7 +1293,13 @@ async fn process_single_file(
                     message: err,
                 };
             }
-            emit_log(app, "info", "正在将解密后的 CCI 转换为 CIA…");
+            emit_log_coded(
+                app,
+                "info",
+                Some("converting_cci_to_cia"),
+                Vec::new(),
+                "正在将解密后的 CCI 转换为 CIA…",
+            );
             match makerom_convert(tools, "-ccitocia", &temp_dec_cci, &dest).await {
                 Ok(()) => JobItemResult {
                     source_path: source_str,
@@ -1339,8 +1379,14 @@ pub async fn run_batch(
             .unwrap_or(raw)
             .to_string();
 
-        emit_progress(app, idx, total, &file_name, "正在处理");
-        emit_log(app, "info", format!("({}/{}) 开始处理：{}", idx + 1, total, file_name));
+        emit_progress(app, idx, total, &file_name, "processing");
+        emit_log_coded(
+            app,
+            "info",
+            Some("item_start"),
+            vec![(idx + 1).to_string(), total.to_string(), file_name.clone()],
+            format!("({}/{}) 开始处理：{}", idx + 1, total, file_name),
+        );
 
         let item = process_single_file(app, tools, &p, mode, output_dir).await;
         if item.skipped {
@@ -1354,7 +1400,7 @@ pub async fn run_batch(
             emit_log(app, "error", format!("{}：{}", file_name, item.message));
         }
         results.push(item);
-        emit_progress(app, idx + 1, total, &file_name, "已完成");
+        emit_progress(app, idx + 1, total, &file_name, "done");
     }
 
     BatchRunResult {

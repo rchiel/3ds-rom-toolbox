@@ -68,6 +68,8 @@ export interface LogEventPayload {
   timestamp: string;
   level: "info" | "warn" | "error" | "success";
   message: string;
+  code?: string | null;
+  params?: string[];
 }
 
 export interface ProgressEventPayload {

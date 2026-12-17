@@ -102,12 +102,12 @@ export async function openPathInExplorer(path: string): Promise<void> {
   await invoke("open_folder", { path });
 }
 
-export async function pickRomFiles(): Promise<string[]> {
+export async function pickRomFiles(title: string, filterName: string): Promise<string[]> {
   if (!isTauriRuntime()) return [];
   const selected = await open({
-    title: "选择 3DS ROM / 补丁文件",
+    title,
     multiple: true,
-    filters: [{ name: "3DS ROM 文件", extensions: ["cia", "cci", "3ds"] }],
+    filters: [{ name: filterName, extensions: ["cia", "cci", "3ds"] }],
   });
   if (!selected) return [];
   return Array.isArray(selected) ? selected : [selected];
